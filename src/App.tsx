@@ -18,7 +18,8 @@ import {
   setDoc, 
   updateDoc, 
   increment, 
-  onSnapshot 
+  onSnapshot,
+  deleteDoc
 } from 'firebase/firestore';
 import { AlertTriangle, X, ExternalLink, ShieldAlert } from 'lucide-react';
 
@@ -37,6 +38,12 @@ export default function App() {
 
   // Interactive Live Campaigns State
   const [campaigns, setCampaigns] = useState<Campaign[]>(INITIAL_CAMPAIGNS);
+
+  // Failsafe tracker for deleted campaign IDs to guarantee instant, permanent client-side & map synchronization
+  const [deletedCampaignIds, setDeletedCampaignIds] = useState<string[]>([]);
+
+  // Filter out any locally deleted campaigns at render time
+  const visibleCampaigns = campaigns.filter(c => !deletedCampaignIds.includes(c.id));
 
   // Selected Campaign for Checkout View
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
@@ -307,6 +314,23 @@ export default function App() {
     }
   };
 
+  // Action: Delete campaign directly from Firestore
+  const handleDeleteCampaign = async (campaignId: string) => {
+    // 1. Correct State Mutation: Update local campaigns list immediately to guarantee instant reaction
+    setCampaigns(prev => prev.filter(c => c.id !== campaignId));
+    
+    // 2. Failsafe: Track deleted IDs locally to protect against real-time onSnapshot sync lags or failures
+    setDeletedCampaignIds(prev => [...prev, campaignId]);
+
+    // 3. Trigger Firestore document deletion
+    try {
+      const campRef = doc(db, 'campaigns', campaignId);
+      await deleteDoc(campRef);
+    } catch (err) {
+      console.error("Error deleting campaign from Firestore:", err);
+    }
+  };
+
   // Action: Save Pledged organ choices
   const handleSavePledge = (updatedPledge: OrganPledge) => {
     setPledge(updatedPledge);
@@ -434,8 +458,9 @@ export default function App() {
 
             {currentView === 'dashboard' && (
               <DashboardFeed 
-                campaigns={campaigns} 
+                campaigns={visibleCampaigns} 
                 session={session} 
+                userRole={userRole}
                 onDonate={handleDonate} 
                 onAddCampaign={handleAddCampaign} 
                 onMockLogin={handleMockLogin} 
@@ -443,6 +468,7 @@ export default function App() {
                   setSelectedCampaign(campaign);
                   setCurrentView('checkout');
                 }}
+                onDeleteCampaign={handleDeleteCampaign}
               />
             )}
 

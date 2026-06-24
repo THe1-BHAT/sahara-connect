@@ -20,7 +20,8 @@ import {
   Navigation,
   Eye,
   MapPin,
-  CheckCircle
+  CheckCircle,
+  Trash2
 } from 'lucide-react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
@@ -28,10 +29,12 @@ import L from 'leaflet';
 interface DashboardFeedProps {
   campaigns: Campaign[];
   session: UserSession;
+  userRole: 'donor' | 'admin';
   onDonate: (id: string, amount: number) => void;
   onAddCampaign: (newCampaign: Omit<Campaign, 'id' | 'amountRaised' | 'donorCount' | 'creatorEmail' | 'createdAt'>) => void;
   onMockLogin: () => void;
   onDonateStart: (campaign: Campaign) => void;
+  onDeleteCampaign: (id: string) => void;
 }
 
 const PRESET_IMAGES = [
@@ -153,7 +156,7 @@ const FALLBACK_MAP_CAMPAIGNS: Campaign[] = [
   }
 ];
 
-export default function DashboardFeed({ campaigns, session, onDonate, onAddCampaign, onMockLogin, onDonateStart }: DashboardFeedProps) {
+export default function DashboardFeed({ campaigns, session, userRole, onDonate, onAddCampaign, onMockLogin, onDonateStart, onDeleteCampaign }: DashboardFeedProps) {
   // Fallback to pre-seeded local campaigns if campaigns array is empty or has no elements with coordinates
   const activeCampaigns = (campaigns && campaigns.some(c => c.latitude && c.longitude))
     ? campaigns
@@ -175,6 +178,7 @@ export default function DashboardFeed({ campaigns, session, onDonate, onAddCampa
   const [activeDonateCampaignId, setActiveDonateCampaignId] = useState<string | null>(null);
   const [customDonateAmount, setCustomDonateAmount] = useState<string>('500');
   const [donationSuccessMsg, setDonationSuccessMsg] = useState<string | null>(null);
+  const [deletingCampaignId, setDeletingCampaignId] = useState<string | null>(null);
 
   // Form Fields
   const [formTitle, setFormTitle] = useState('');
@@ -269,27 +273,29 @@ export default function DashboardFeed({ campaigns, session, onDonate, onAddCampa
             Every dollar raised passes directly to target hospital accounts. Review patient reports, medical bills, and make sandbox donations to simulate actual life-saving transfers.
           </p>
 
-          <div className="pt-2 flex flex-wrap gap-3">
-            {session.email ? (
-              <button
-                onClick={() => setIsModalOpen(true)}
-                className="inline-flex items-center space-x-1.5 bg-white text-slate-900 border border-[#CBD5E0] hover:bg-slate-50 px-5 py-2.5 rounded-xl text-sm font-extrabold shadow-sm cursor-pointer transition-transform"
-                id="btn-launch-campaign-trigger"
-              >
-                <Plus className="w-4 h-4 text-slate-700" />
-                <span>Launch Emergency Campaign</span>
-              </button>
-            ) : (
-              <button
-                onClick={onMockLogin}
-                className="inline-flex items-center space-x-1.5 bg-amber-500 hover:bg-amber-600 text-gray-950 px-5 py-2.5 rounded-xl text-sm font-bold shadow-md cursor-pointer transition-transform"
-                id="btn-login-to-launch"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Sign In to Launch Campaign</span>
-              </button>
-            )}
-          </div>
+          {userRole === 'admin' && (
+            <div className="pt-2 flex flex-wrap gap-3">
+              {session.email ? (
+                <button
+                  onClick={() => setIsModalOpen(true)}
+                  className="inline-flex items-center space-x-1.5 bg-white text-slate-900 border border-[#CBD5E0] hover:bg-slate-50 px-5 py-2.5 rounded-xl text-sm font-extrabold shadow-sm cursor-pointer transition-transform"
+                  id="btn-launch-campaign-trigger"
+                >
+                  <Plus className="w-4 h-4 text-slate-700" />
+                  <span>Launch Emergency Campaign</span>
+                </button>
+              ) : (
+                <button
+                  onClick={onMockLogin}
+                  className="inline-flex items-center space-x-1.5 bg-amber-500 hover:bg-amber-600 text-gray-950 px-5 py-2.5 rounded-xl text-sm font-bold shadow-md cursor-pointer transition-transform"
+                  id="btn-login-to-launch"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Sign In to Launch Campaign</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -617,14 +623,60 @@ export default function DashboardFeed({ campaigns, session, onDonate, onAddCampa
                   </div>
 
                   {camp.hospitalApproved && (
-                    <div className="absolute top-3 right-3">
+                    <div className={`absolute top-3 ${userRole === 'admin' ? 'right-12' : 'right-3'} transition-all z-10`}>
                       <span 
                         className="inline-flex items-center space-x-0.5 bg-[#EBF8FF] text-[#2B6CB0] text-[10px] font-bold px-2.5 py-1 rounded-full shadow-md"
                         title="Hospital Credentials Audited & Verified"
                       >
                         <ShieldCheck className="w-3.5 h-3.5 fill-[#2B6CB0]" />
-                        <span>Verified</span>
+                        <span className={`${userRole === 'admin' ? 'hidden sm:inline' : 'inline'}`}>Verified</span>
                       </span>
+                    </div>
+                  )}
+
+                  {userRole === 'admin' && (
+                    <div className="absolute top-3 right-3 z-20">
+                      {deletingCampaignId === camp.id ? (
+                        <div className="flex items-center gap-1 bg-white/95 backdrop-blur-xs border border-rose-200 shadow-lg rounded-full p-1 animate-in fade-in slide-in-from-right-2 duration-200">
+                          <span className="text-[9px] font-black uppercase text-rose-700 px-1.5">Sure?</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteCampaign(camp.id);
+                              setDeletingCampaignId(null);
+                            }}
+                            className="bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white text-[9px] font-bold px-2.5 py-1 rounded-full cursor-pointer transition-all"
+                            id={`btn-confirm-delete-${camp.id}`}
+                          >
+                            Yes, Delete
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeletingCampaignId(null);
+                            }}
+                            className="bg-slate-100 hover:bg-slate-200 text-slate-600 text-[9px] font-bold px-2 py-1 rounded-full cursor-pointer transition-all"
+                            id={`btn-cancel-delete-${camp.id}`}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeletingCampaignId(camp.id);
+                          }}
+                          className="bg-rose-50 hover:bg-rose-100 active:bg-rose-200 text-rose-600 hover:text-rose-700 p-1.5 rounded-full border border-rose-200 transition-all cursor-pointer shadow-md flex items-center justify-center"
+                          title="Delete Campaign"
+                          id={`btn-delete-${camp.id}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -790,7 +842,7 @@ export default function DashboardFeed({ campaigns, session, onDonate, onAddCampa
       )}
 
       {/* MODAL: Launch Campaign Dialog */}
-      {isModalOpen && (
+      {isModalOpen && userRole === 'admin' && (
         <div className="fixed inset-0 z-50 bg-gray-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl border border-gray-100 w-full max-w-lg shadow-2xl p-6 overflow-y-auto max-h-[90vh] animate-fade-in" id="launch-campaign-modal">
             
