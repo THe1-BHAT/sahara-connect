@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Campaign, UserSession } from '../types';
-import { VERIFIED_HOSPITALS } from '../mockData';
+import { INITIAL_CAMPAIGNS, VERIFIED_HOSPITALS } from '../mockData';
 import { 
   Heart, 
   Search, 
@@ -23,7 +23,7 @@ import {
   CheckCircle,
   Trash2
 } from 'lucide-react';
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import L from 'leaflet';
 
 interface DashboardFeedProps {
@@ -157,10 +157,19 @@ const FALLBACK_MAP_CAMPAIGNS: Campaign[] = [
 ];
 
 export default function DashboardFeed({ campaigns, session, userRole, onDonate, onAddCampaign, onMockLogin, onDonateStart, onDeleteCampaign }: DashboardFeedProps) {
-  // Fallback to pre-seeded local campaigns if campaigns array is empty or has no elements with coordinates
-  const activeCampaigns = (campaigns && campaigns.some(c => c.latitude && c.longitude))
-    ? campaigns
+  const mergedCampaigns = [...INITIAL_CAMPAIGNS, ...(campaigns ?? [])];
+  const uniqueCampaigns = mergedCampaigns.filter((campaign, index, self) =>
+    index === self.findIndex((entry) => entry.id === campaign.id)
+  );
+
+  const activeCampaigns = uniqueCampaigns.filter((campaign) => campaign.latitude && campaign.longitude).length > 0
+    ? uniqueCampaigns
     : FALLBACK_MAP_CAMPAIGNS;
+
+  const handleCampaignImageError = (event: React.SyntheticEvent<HTMLImageElement>) => {
+    event.currentTarget.src = 'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&q=80&w=900';
+    event.currentTarget.onerror = null;
+  };
 
   // Map center & zoom states (defaulting to Bengaluru central city)
   const [mapCenter, setMapCenter] = useState<[number, number]>([12.9716, 77.5946]);
@@ -248,6 +257,12 @@ export default function DashboardFeed({ campaigns, session, userRole, onDonate, 
   };
 
   const handleQuickDonateTrigger = (campaignId: string, amount: number) => {
+    if (!session.email) {
+      setDonationSuccessMsg('Please sign in with Google before making a donation.');
+      setTimeout(() => setDonationSuccessMsg(null), 4000);
+      return;
+    }
+
     onDonate(campaignId, amount);
     setDonationSuccessMsg(`Successfully pledged sandbox donation of ₹${amount.toLocaleString()}! Thank you for your support.`);
     setTimeout(() => setDonationSuccessMsg(null), 4000);
@@ -291,7 +306,7 @@ export default function DashboardFeed({ campaigns, session, userRole, onDonate, 
                   id="btn-login-to-launch"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Sign In to Launch Campaign</span>
+                  <span>Sign in with Google</span>
                 </button>
               )}
             </div>
@@ -309,13 +324,13 @@ export default function DashboardFeed({ campaigns, session, userRole, onDonate, 
             </div>
             <div>
               <h2 className="text-lg font-bold text-gray-900 flex items-center gap-1.5">
-                Emergency Radius: Live Bengalurean Alerts
+                Emergency Radius: Live Bengaluru Alerts
                 <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-100 text-rose-800 animate-pulse">
                   Live Response Grid
                 </span>
               </h2>
               <p className="text-xs text-gray-500">
-                Interactive spatial view of vetted patient crises and urgent medical transfers
+                Track active medical emergencies, response zones, and nearby donor opportunities in real time.
               </p>
             </div>
           </div>
@@ -340,6 +355,18 @@ export default function DashboardFeed({ campaigns, session, userRole, onDonate, 
           
           {/* 1. Interactive Leaflet Map Wrapper (2/3 width) */}
           <div className="lg:col-span-2 h-[420px] relative z-10 overflow-hidden bg-slate-100">
+            <div className="absolute top-3 left-3 z-[1000] bg-white/95 backdrop-blur-sm border border-rose-200 rounded-xl px-3 py-2 shadow-sm">
+              <div className="flex items-center gap-2">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500"></span>
+                </span>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-rose-600">Response Radius</p>
+                  <p className="text-[11px] font-semibold text-slate-700">12 km live coverage around Bengaluru</p>
+                </div>
+              </div>
+            </div>
             <MapContainer 
               center={mapCenter} 
               zoom={mapZoom} 
@@ -353,6 +380,11 @@ export default function DashboardFeed({ campaigns, session, userRole, onDonate, 
               />
               
               <MapController center={mapCenter} zoom={mapZoom} />
+              <Circle
+                center={mapCenter}
+                radius={12000}
+                pathOptions={{ color: '#ef4444', fillColor: '#fda4af', fillOpacity: 0.14, weight: 1.5 }}
+              />
 
               {/* Loop and plot all campaigns with coordinates */}
               {activeCampaigns
@@ -427,7 +459,7 @@ export default function DashboardFeed({ campaigns, session, userRole, onDonate, 
                             </button>
                             {!isFullyFunded && (
                               <button
-                                onClick={() => onDonateStart(camp)}
+                                onClick={() => (session.email ? onDonateStart(camp) : onMockLogin())}
                                 className="w-full text-center bg-emerald-600 hover:bg-emerald-700 text-white rounded-md py-1.5 text-[10px] font-bold transition flex items-center justify-center gap-1 cursor-pointer"
                               >
                                 <IndianRupee className="w-3 h-3" />
@@ -450,7 +482,7 @@ export default function DashboardFeed({ campaigns, session, userRole, onDonate, 
                 <Navigation className="w-3.5 h-3.5 text-blue-500" />
                 Active Incidents ({activeCampaigns.filter(c => c.latitude).length})
               </span>
-              <span className="text-[10px] font-mono text-gray-400">Sort: Proximity</span>
+              <span className="text-[10px] font-mono text-gray-400">Priority view</span>
             </div>
 
             {/* List with distances */}
@@ -604,6 +636,7 @@ export default function DashboardFeed({ campaigns, session, userRole, onDonate, 
               >
                 {/* Image & Urgency Indicator */}
                 <div className="relative h-48 sm:h-52 w-full overflow-hidden shrink-0">
+                    onError={handleCampaignImageError}
                   <img
                     src={camp.imageUrl}
                     alt={camp.title}
@@ -754,21 +787,21 @@ export default function DashboardFeed({ campaigns, session, userRole, onDonate, 
                         /* Interactive Quick Pledges row */
                         <div className="flex items-center space-x-1 shrink-0">
                           <button
-                            onClick={() => onDonateStart(camp)}
+                            onClick={() => (session.email ? onDonateStart(camp) : onMockLogin())}
                             className="bg-[#EDF2F7] hover:bg-gray-200 text-[#2D3748] text-[10px] font-bold px-2 py-1.5 rounded-lg border border-[#E2E8F0] transition-all cursor-pointer"
                             id={`btn-donate-500-${camp.id}`}
                           >
                             +₹500
                           </button>
                           <button
-                            onClick={() => onDonateStart(camp)}
+                            onClick={() => (session.email ? onDonateStart(camp) : onMockLogin())}
                             className="bg-[#EDF2F7] hover:bg-gray-200 text-[#2D3748] text-[10px] font-bold px-2 py-1.5 rounded-lg border border-[#E2E8F0] transition-all cursor-pointer"
                             id={`btn-donate-1000-${camp.id}`}
                           >
                             +₹1,000
                           </button>
                           <button
-                            onClick={() => onDonateStart(camp)}
+                            onClick={() => (session.email ? onDonateStart(camp) : onMockLogin())}
                             className="bg-[#2D3748] hover:bg-slate-800 text-white text-[10px] font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer"
                             id={`btn-donate-custom-${camp.id}`}
                           >

@@ -202,7 +202,7 @@ export default function OrganPledgePage({ session, pledge, onSavePledge, onMockL
           <div className="space-y-2">
             <h2 className="text-2xl font-extrabold text-gray-900">Secure Organ Pledge Portal</h2>
             <p className="text-sm text-gray-500 leading-relaxed max-w-sm mx-auto">
-              Please sign in with your mock university Google credentials to unlock, edit, and print your validated medical emergency donor card.
+              Please sign in with Google to unlock, edit, and print your validated medical emergency donor card.
             </p>
           </div>
 
@@ -211,7 +211,7 @@ export default function OrganPledgePage({ session, pledge, onSavePledge, onMockL
             className="inline-flex items-center space-x-2 bg-[#2D3748] hover:bg-slate-800 text-white px-8 py-3.5 rounded-2xl text-sm font-bold transition-all shadow-md cursor-pointer"
             id="register-login-btn"
           >
-            <span>Unlock My Digital Donor Wallet</span>
+            <span>Sign in with Google</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

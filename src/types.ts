@@ -45,3 +45,14 @@ export interface UserSession {
   avatarUrl: string | null;
   role?: 'donor' | 'admin';
 }
+
+export interface Donation {
+  id: string;
+  donorName: string;
+  donorEmail?: string;
+  amount: number;
+  campaignId: string;
+  campaignTitle: string;
+  patientName: string;
+  createdAt: string; // ISO 8601
+}

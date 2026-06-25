@@ -1,18 +1,12 @@
 import React, { useState } from 'react';
 import { Campaign } from '../types';
+import { HOSPITAL_NAMES, getHospitalCoords } from '../hospitals';
 import { ShieldAlert, ArrowLeft, PlusCircle, MapPin, Sparkles, Building, IndianRupee, UserCheck, CheckCircle2 } from 'lucide-react';
 
 interface AdminPortalProps {
   onAddCampaign: (newCampaign: Omit<Campaign, 'id' | 'amountRaised' | 'donorCount' | 'creatorEmail' | 'createdAt'> & { latitude?: number; longitude?: number }) => void;
-  setView: (view: 'landing' | 'dashboard' | 'profile' | 'registry' | 'admin') => void;
+  setView: (view: 'landing' | 'dashboard' | 'profile' | 'admin') => void;
 }
-
-const HOSPITAL_LOCATIONS: Record<string, { lat: number; lng: number }> = {
-  "Manipal Hospital, HAL Road": { lat: 12.9592, lng: 77.6444 },
-  "Apollo Hospitals, Jayanagar": { lat: 12.9250, lng: 77.5938 },
-  "Fortis Hospital, Bannerghatta": { lat: 12.8943, lng: 77.5980 },
-  "Aster CMI, Hebbal": { lat: 13.0416, lng: 77.5942 }
-};
 
 export default function AdminPortal({ onAddCampaign, setView }: AdminPortalProps) {
   // Form State
@@ -54,7 +48,7 @@ export default function AdminPortal({ onAddCampaign, setView }: AdminPortalProps
       return;
     }
 
-    const coords = HOSPITAL_LOCATIONS[hospitalName] || { lat: 12.9592, lng: 77.6444 };
+    const coords = getHospitalCoords(hospitalName);
     const finalLat = coords.lat;
     const finalLng = coords.lng;
 
@@ -219,10 +213,9 @@ export default function AdminPortal({ onAddCampaign, setView }: AdminPortalProps
                   onChange={(e) => setHospitalName(e.target.value)}
                   className="block w-full pl-10 pr-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-slate-800 rounded-xl text-sm transition focus:outline-none cursor-pointer"
                 >
-                  <option value="Manipal Hospital, HAL Road">Manipal Hospital, HAL Road</option>
-                  <option value="Apollo Hospitals, Jayanagar">Apollo Hospitals, Jayanagar</option>
-                  <option value="Fortis Hospital, Bannerghatta">Fortis Hospital, Bannerghatta</option>
-                  <option value="Aster CMI, Hebbal">Aster CMI, Hebbal</option>
+                  {HOSPITAL_NAMES.map((name) => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
                 </select>
               </div>
               <p className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">

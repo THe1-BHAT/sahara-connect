@@ -1,4 +1,4 @@
-import { Campaign } from './types';
+import { Campaign, Donation } from './types';
 
 export const INITIAL_CAMPAIGNS: Campaign[] = [
   {
@@ -67,7 +67,7 @@ export const INITIAL_CAMPAIGNS: Campaign[] = [
     hospitalName: 'Aster CMI, Hebbal',
     amountGoal: 25000,
     amountRaised: 12100,
-    imageUrl: 'https://images.unsplash.com/photo-1502740479091-6398b19d99f6?auto=format&fit=crop&q=80&w=600',
+    imageUrl: '/images/premature-baby-icu.svg',
     urgent: false,
     hospitalApproved: true,
     donorCount: 63,
@@ -86,4 +86,100 @@ export const VERIFIED_HOSPITALS = [
   'Apollo Hospitals, Jayanagar',
   'Fortis Hospital, Bannerghatta',
   'Aster CMI, Hebbal'
+];
+
+// Sample donor records that auto-seed the Firestore `donations` collection
+// on first run, so the home page "Thanks for donation" wall looks
+// populated immediately. Real donations get appended on top.
+export const INITIAL_DONATIONS: Donation[] = [
+  {
+    id: 'don_1',
+    donorName: 'Aarav Kapoor',
+    amount: 5000,
+    campaignId: 'camp_1',
+    campaignTitle: 'Emergency Liver Transplant Fund for Baby Aarav',
+    patientName: 'Aarav Sharma',
+    createdAt: '2026-06-24T18:42:00.000Z',
+  },
+  {
+    id: 'don_2',
+    donorName: 'Priya Iyer',
+    amount: 1000,
+    campaignId: 'camp_3',
+    campaignTitle: 'Reconstructive Spine Surgery Post Road Accident',
+    patientName: 'John Cooper',
+    createdAt: '2026-06-24T09:15:00.000Z',
+  },
+  {
+    id: 'don_3',
+    donorName: 'Rahul Verma',
+    amount: 2500,
+    campaignId: 'camp_2',
+    campaignTitle: 'Urgent Chemotherapy Cycles for Susan’s Lymphoma',
+    patientName: 'Susan Parker',
+    createdAt: '2026-06-23T20:08:00.000Z',
+  },
+  {
+    id: 'don_4',
+    donorName: 'Ananya Reddy',
+    amount: 500,
+    campaignId: 'camp_4',
+    campaignTitle: 'Neonatal Incubator & ICU Support for Premature Triplets',
+    patientName: 'Triplets of Amara',
+    createdAt: '2026-06-23T11:30:00.000Z',
+  },
+  {
+    id: 'don_5',
+    donorName: 'Vikram Bhat',
+    amount: 1000,
+    campaignId: 'camp_1',
+    campaignTitle: 'Emergency Liver Transplant Fund for Baby Aarav',
+    patientName: 'Aarav Sharma',
+    createdAt: '2026-06-22T16:45:00.000Z',
+  },
+  {
+    id: 'don_6',
+    donorName: 'Sneha Pillai',
+    amount: 5000,
+    campaignId: 'camp_3',
+    campaignTitle: 'Reconstructive Spine Surgery Post Road Accident',
+    patientName: 'John Cooper',
+    createdAt: '2026-06-21T13:22:00.000Z',
+  },
+  {
+    id: 'don_7',
+    donorName: 'Karthik Nair',
+    amount: 2500,
+    campaignId: 'camp_2',
+    campaignTitle: 'Urgent Chemotherapy Cycles for Susan’s Lymphoma',
+    patientName: 'Susan Parker',
+    createdAt: '2026-06-20T08:50:00.000Z',
+  },
+  {
+    id: 'don_8',
+    donorName: 'Meera Krishnan',
+    amount: 1000,
+    campaignId: 'camp_4',
+    campaignTitle: 'Neonatal Incubator & ICU Support for Premature Triplets',
+    patientName: 'Triplets of Amara',
+    createdAt: '2026-06-19T19:11:00.000Z',
+  },
+  {
+    id: 'don_9',
+    donorName: 'Aditya Joshi',
+    amount: 500,
+    campaignId: 'camp_1',
+    campaignTitle: 'Emergency Liver Transplant Fund for Baby Aarav',
+    patientName: 'Aarav Sharma',
+    createdAt: '2026-06-18T07:30:00.000Z',
+  },
+  {
+    id: 'don_10',
+    donorName: 'Riya Sengupta',
+    amount: 2500,
+    campaignId: 'camp_3',
+    campaignTitle: 'Reconstructive Spine Surgery Post Road Accident',
+    patientName: 'John Cooper',
+    createdAt: '2026-06-17T15:05:00.000Z',
+  },
 ];

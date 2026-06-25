@@ -3,8 +3,8 @@ import { UserSession } from '../types';
 import { Heart, Activity, User, LogOut, ArrowRight, Lock } from 'lucide-react';
 
 interface NavbarProps {
-  currentView: 'landing' | 'dashboard' | 'registry' | 'admin' | 'checkout';
-  setView: (view: 'landing' | 'dashboard' | 'registry' | 'admin' | 'checkout') => void;
+  currentView: 'landing' | 'dashboard' | 'profile' | 'admin' | 'checkout';
+  setView: (view: 'landing' | 'dashboard' | 'profile' | 'admin' | 'checkout') => void;
   session: UserSession;
   onLogout: () => void;
   onMockLogin: () => void;
@@ -65,16 +65,16 @@ export default function Navbar({
               <span>Emergency Dashboard</span>
             </button>
             <button
-              onClick={() => setView('registry')}
+              onClick={() => setView('profile')}
               className={`flex items-center space-x-1.5 text-sm font-bold transition-all duration-200 cursor-pointer ${
-                currentView === 'registry' 
-                  ? 'text-[#2D3748] bg-[#EDF2F7] px-3.5 py-1.5 rounded-lg border-b-2 border-[#2D3748]' 
+                currentView === 'profile'
+                  ? 'text-[#2D3748] bg-[#EDF2F7] px-3.5 py-1.5 rounded-lg border-b-2 border-[#2D3748]'
                   : 'text-[#718096] hover:text-[#2D3748]'
               }`}
               id="nav-profile"
             >
               <User className="w-4 h-4" />
-              <span>Organ Registry</span>
+              <span>My Donor Card</span>
             </button>
             {userRole === 'admin' && (
               <button
@@ -127,7 +127,7 @@ export default function Navbar({
                 className="inline-flex items-center space-x-1.5 bg-white border border-[#E2E8F0] text-[#2D3748] hover:bg-[#F4F7F6] px-4 py-2 rounded-xl text-sm font-semibold transition-all shadow-xs cursor-pointer"
                 id="btn-nav-login"
               >
-                <span>Portal Sign In</span>
+                <span>Sign in with Google</span>
                 <ArrowRight className="w-4 h-4 text-[#718096]" />
               </button>
             )}

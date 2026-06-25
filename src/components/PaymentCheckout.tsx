@@ -18,13 +18,15 @@ import {
 
 interface PaymentCheckoutProps {
   campaign: Campaign;
+  isAuthenticated: boolean;
+  onRequireLogin: () => void;
   onDonate: (id: string, amount: number) => Promise<void> | void;
   onCancel: () => void;
 }
 
 type PaymentMethod = 'upi' | 'card' | 'netbanking';
 
-export default function PaymentCheckout({ campaign, onDonate, onCancel }: PaymentCheckoutProps) {
+export default function PaymentCheckout({ campaign, isAuthenticated, onRequireLogin, onDonate, onCancel }: PaymentCheckoutProps) {
   // Amount state
   const [pledgeAmount, setPledgeAmount] = useState<number>(1000);
   const [customAmountInput, setCustomAmountInput] = useState<string>('1000');
@@ -90,6 +92,11 @@ export default function PaymentCheckout({ campaign, onDonate, onCancel }: Paymen
 
   const handlePaySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAuthenticated) {
+      onRequireLogin();
+      return;
+    }
+
     if (pledgeAmount <= 0) return;
 
     setStatus('processing');

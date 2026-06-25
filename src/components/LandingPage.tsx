@@ -2,14 +2,16 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { Heart, ShieldCheck, QrCode, Sparkles, Flame, Users, Landmark, Coins, ArrowRight, UserCheck } from 'lucide-react';
 import { UserSession } from '../types';
+import GoogleLoginButton from './GoogleLoginButton';
 
 interface LandingPageProps {
   session: UserSession;
-  setView: (view: 'landing' | 'dashboard' | 'profile' | 'registry') => void;
+  setView: (view: 'landing' | 'dashboard' | 'profile') => void;
+  onNavigateProtected: (destination: 'profile' | 'admin', role?: 'donor' | 'admin') => void;
   onBypassLogin: (role: 'donor' | 'admin') => void;
 }
 
-export default function LandingPage({ session, setView, onBypassLogin }: LandingPageProps) {
+export default function LandingPage({ session, setView, onNavigateProtected, onBypassLogin }: LandingPageProps) {
   // Mock impact data points
   const stats = [
     { label: 'Total Funds Raised', value: '₹1,34,800', icon: Coins, color: 'text-amber-600 bg-amber-50' },
@@ -59,13 +61,7 @@ export default function LandingPage({ session, setView, onBypassLogin }: Landing
                   <ArrowRight className="w-5 h-5" />
                 </button>
                 <button
-                  onClick={() => {
-                    if (session.email) {
-                      setView('registry');
-                    } else {
-                      onBypassLogin('donor');
-                    }
-                  }}
+                  onClick={() => onNavigateProtected('profile', 'donor')}
                   className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 bg-white hover:bg-gray-50 border border-gray-200 hover:border-[#2D3748] text-gray-800 hover:text-[#2D3748] px-8 py-3.5 rounded-2xl text-base font-semibold transition-all cursor-pointer"
                   id="hero-btn-pledge"
                 >
@@ -108,23 +104,37 @@ export default function LandingPage({ session, setView, onBypassLogin }: Landing
                     </div>
 
                     <div className="border-t border-gray-100 pt-6 space-y-3">
-                      <button
-                        onClick={() => onBypassLogin('donor')}
-                        className="w-full inline-flex items-center justify-center space-x-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-md shadow-emerald-100 hover:shadow-lg hover:shadow-emerald-200 rounded-xl px-5 py-3.5 text-sm font-bold tracking-wide transition-all cursor-pointer transform hover:-translate-y-0.5 active:translate-y-0"
-                        id="login-as-donor-btn"
-                      >
-                        <Heart className="w-4 h-4 text-emerald-100" />
-                        <span>Sign In as Public Donor</span>
-                      </button>
+                      <GoogleLoginButton
+                        role="donor"
+                        buttonText="Sign in as Public Donor with Google"
+                        onAuthenticated={(user) => {
+                          const nextSession = {
+                            email: user.email,
+                            name: user.name,
+                            avatarUrl: user.picture || null,
+                            role: user.role,
+                          };
+                          localStorage.setItem('sahaara_google_user', JSON.stringify(nextSession));
+                          window.dispatchEvent(new CustomEvent('auth:google-success', { detail: nextSession }));
+                          setView('dashboard');
+                        }}
+                      />
 
-                      <button
-                        onClick={() => onBypassLogin('admin')}
-                        className="w-full inline-flex items-center justify-center space-x-2.5 bg-slate-800 hover:bg-slate-900 active:bg-slate-950 text-white shadow-md shadow-slate-200 hover:shadow-lg hover:shadow-slate-300 rounded-xl px-5 py-3.5 text-sm font-bold tracking-wide transition-all cursor-pointer transform hover:-translate-y-0.5 active:translate-y-0"
-                        id="login-as-admin-btn"
-                      >
-                        <ShieldCheck className="w-4 h-4 text-emerald-400 animate-pulse" />
-                        <span>Sign In as Hospital Admin</span>
-                      </button>
+                      <GoogleLoginButton
+                        role="admin"
+                        buttonText="Sign in as Hospital Admin with Google"
+                        onAuthenticated={(user) => {
+                          const nextSession = {
+                            email: user.email,
+                            name: user.name,
+                            avatarUrl: user.picture || null,
+                            role: user.role,
+                          };
+                          localStorage.setItem('sahaara_google_user', JSON.stringify(nextSession));
+                          window.dispatchEvent(new CustomEvent('auth:google-success', { detail: nextSession }));
+                          setView('dashboard');
+                        }}
+                      />
                     </div>
 
                     <p className="text-[10px] text-gray-400 font-mono">
@@ -161,11 +171,11 @@ export default function LandingPage({ session, setView, onBypassLogin }: Landing
                       </button>
                       
                       <button
-                        onClick={() => setView('registry')}
+                        onClick={() => onNavigateProtected('profile', 'donor')}
                         className="flex flex-col items-center justify-center p-3 rounded-xl bg-slate-50 hover:bg-[#EDF2F7] border border-gray-100 text-[#2D3748] text-center cursor-pointer transition-colors"
                       >
                         <QrCode className="w-5 h-5 text-teal-600 mb-1" />
-                        <span className="text-xs font-semibold">Organ Registry</span>
+                        <span className="text-xs font-semibold">My Donor Card</span>
                       </button>
                     </div>
                   </div>

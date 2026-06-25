@@ -3,13 +3,13 @@ import Navbar from './components/Navbar';
 import LandingPage from './components/LandingPage';
 import DashboardFeed from './components/DashboardFeed';
 import OrganPledgePage from './components/OrganPledgePage';
-import OrganRegistry from './components/OrganRegistry';
 import AdminPortal from './components/AdminPortal';
 import PaymentCheckout from './components/PaymentCheckout';
-import { Campaign, OrganPledge, UserSession } from './types';
-import { INITIAL_CAMPAIGNS } from './mockData';
+import { Campaign, Donation, OrganPledge, UserSession } from './types';
+import { INITIAL_CAMPAIGNS, INITIAL_DONATIONS } from './mockData';
+import { getHospitalCoords } from './hospitals';
 import { motion, AnimatePresence } from 'motion/react';
-import { auth, googleProvider, db, signInWithRedirect, getRedirectResult, signOut } from './firebase';
+import { auth, googleProvider, db, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from './firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { 
   collection, 
@@ -23,21 +23,46 @@ import {
 } from 'firebase/firestore';
 import { AlertTriangle, X, ExternalLink, ShieldAlert } from 'lucide-react';
 
-export default function App() {
-  // Navigation View State
-  const [currentView, setCurrentView] = useState<'landing' | 'dashboard' | 'profile' | 'registry' | 'admin' | 'checkout'>(() => {
-    const isBypass = localStorage.getItem('sahaara_sandbox_bypass') === 'true';
-    return isBypass ? 'dashboard' : 'landing';
+const mergeCampaigns = (dbCampaigns: Campaign[]) => {
+  const merged = new Map<string, Campaign>();
+
+  INITIAL_CAMPAIGNS.forEach((campaign) => {
+    merged.set(campaign.id, campaign);
   });
 
-  // Role Simulator state ('donor' | 'admin')
-  const [userRole, setUserRole] = useState<'donor' | 'admin'>(() => {
-    const storedRole = localStorage.getItem('sahaara_sandbox_bypass_role');
-    return (storedRole === 'admin' || storedRole === 'donor') ? storedRole : 'donor';
+  dbCampaigns.forEach((campaign) => {
+    if (campaign?.id) {
+      merged.set(campaign.id, campaign);
+    }
   });
+
+  return Array.from(merged.values()).sort((a, b) => {
+    const dateA = new Date(a.createdAt || '').getTime();
+    const dateB = new Date(b.createdAt || '').getTime();
+    if (dateA !== dateB) {
+      return dateB - dateA;
+    }
+    return b.id.localeCompare(a.id);
+  });
+};
+
+export default function App() {
+  // Navigation View State
+  const [currentView, setCurrentView] = useState<'landing' | 'dashboard' | 'profile' | 'admin' | 'checkout'>(() => 'landing');
+
+  // When a protected view is requested while signed out, we trigger a
+  // Google sign-in and then route here once the popup resolves. Using
+  // currentView directly would force the user to the dashboard.
+  const [postLoginView, setPostLoginView] = useState<'landing' | 'dashboard' | 'profile' | 'admin' | 'checkout' | null>(null);
+
+  // Role Simulator state ('donor' | 'admin')
+  const [userRole, setUserRole] = useState<'donor' | 'admin'>(() => 'donor');
 
   // Interactive Live Campaigns State
   const [campaigns, setCampaigns] = useState<Campaign[]>(INITIAL_CAMPAIGNS);
+
+  // Public donor wall — seeded from mockData, kept in sync via onSnapshot
+  const [donations, setDonations] = useState<Donation[]>(INITIAL_DONATIONS);
 
   // Failsafe tracker for deleted campaign IDs to guarantee instant, permanent client-side & map synchronization
   const [deletedCampaignIds, setDeletedCampaignIds] = useState<string[]>([]);
@@ -49,28 +74,11 @@ export default function App() {
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
 
   // Authentication Mock Session
-  const [session, setSession] = useState<UserSession>(() => {
-    const isBypass = localStorage.getItem('sahaara_sandbox_bypass') === 'true';
-    if (isBypass) {
-      const storedRole = localStorage.getItem('sahaara_sandbox_bypass_role') || 'donor';
-      return storedRole === 'admin' ? {
-        email: 'admin@hospital.com',
-        name: 'Dr. Admin',
-        avatarUrl: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&q=80&w=200',
-        role: 'admin'
-      } : {
-        email: 'donor@demo.com',
-        name: 'Public User',
-        avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=200',
-        role: 'donor'
-      };
-    }
-    return {
-      email: null,
-      name: null,
-      avatarUrl: null
-    };
-  });
+  const [session, setSession] = useState<UserSession>(() => ({
+    email: null,
+    name: null,
+    avatarUrl: null
+  }));
 
   // Authentication error state for actionable domain-unauthorized debugging
   const [authError, setAuthError] = useState<string | null>(null);
@@ -128,6 +136,23 @@ export default function App() {
         };
         setSession(loggedUser);
         
+        if (user.email) {
+          try {
+            const userDocRef = doc(db, 'users', user.email);
+            await setDoc(userDocRef, {
+              id: user.uid,
+              provider: 'google',
+              googleId: user.uid,
+              email: user.email,
+              name: user.displayName || user.email,
+              picture: user.photoURL || '',
+              updatedAt: new Date().toISOString(),
+            }, { merge: true });
+          } catch (err) {
+            console.error('Error saving Google user profile:', err);
+          }
+        }
+        
         // Fetch existing pledge from Firestore if it exists
         if (user.email) {
           const docRef = doc(db, 'users', user.email);
@@ -161,18 +186,35 @@ export default function App() {
           }
         }
       } else {
-        const isBypass = localStorage.getItem('sahaara_sandbox_bypass') === 'true';
-        if (!isBypass) {
-          setSession({
-            email: null,
-            name: null,
-            avatarUrl: null
-          });
-        }
+        setSession({
+          email: null,
+          name: null,
+          avatarUrl: null
+        });
       }
     });
 
     return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    const storedGoogleUser = localStorage.getItem('sahaara_google_user');
+    if (storedGoogleUser) {
+      try {
+        const parsed = JSON.parse(storedGoogleUser) as UserSession;
+        setSession(parsed);
+      } catch {
+        localStorage.removeItem('sahaara_google_user');
+      }
+    }
+
+    const handleGoogleAuthSuccess = (event: Event) => {
+      const customEvent = event as CustomEvent<UserSession>;
+      setSession(customEvent.detail);
+    };
+
+    window.addEventListener('auth:google-success', handleGoogleAuthSuccess as EventListener);
+    return () => window.removeEventListener('auth:google-success', handleGoogleAuthSuccess as EventListener);
   }, []);
 
   // Real-time Firestore Campaigns Subscription
@@ -196,18 +238,8 @@ export default function App() {
         snapshot.forEach((doc) => {
           campsList.push(doc.data() as Campaign);
         });
-        
-        // Sort campaigns by createdAt desc, fall back to id desc
-        campsList.sort((a, b) => {
-          const dateA = new Date(a.createdAt || '').getTime();
-          const dateB = new Date(b.createdAt || '').getTime();
-          if (dateA !== dateB) {
-            return dateB - dateA;
-          }
-          return b.id.localeCompare(a.id);
-        });
-        
-        setCampaigns(campsList);
+
+        setCampaigns(mergeCampaigns(campsList));
       }
     }, (error) => {
       console.error("Error with campaigns subscription:", error);
@@ -216,38 +248,52 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  // Action: Sandbox Bypass Login trigger (to bypass cross-origin browser iframe limits)
-  const handleBypassLogin = (role: 'donor' | 'admin') => {
+  const handlePortalGoogleLogin = async (role: 'donor' | 'admin' = 'donor') => {
     setAuthError(null);
-    localStorage.setItem('sahaara_sandbox_bypass', 'true');
-    localStorage.setItem('sahaara_sandbox_bypass_role', role);
-    
-    const mockUser: UserSession = role === 'admin' ? {
-      email: 'admin@hospital.com',
-      name: 'Dr. Admin',
-      avatarUrl: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&q=80&w=200',
-      role: 'admin'
-    } : {
-      email: 'donor@demo.com',
-      name: 'Public User',
-      avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=200',
-      role: 'donor'
-    };
-    
-    setSession(mockUser);
     setUserRole(role);
-    setPledge(prev => ({
-      ...prev,
-      fullName: mockUser.name || '',
-      email: mockUser.email || '',
-      donorCardId: prev.donorCardId || `SC-DONOR-${Math.floor(100000 + Math.random() * 900000)}`
-    }));
-    setCurrentView('dashboard');
+    localStorage.removeItem('sahaara_sandbox_bypass');
+    localStorage.removeItem('sahaara_sandbox_bypass_role');
+
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      if (result.user) {
+        // Honor a pending destination (e.g. user clicked "Register Organ Pledge"
+        // while signed out). Default to the dashboard.
+        setCurrentView(postLoginView ?? 'dashboard');
+        setPostLoginView(null);
+      }
+    } catch (err: any) {
+      console.error('Google sign-in failed:', err);
+      setPostLoginView(null);
+      if (err.code === 'auth/popup-blocked') {
+        setAuthError('Popup was blocked. Please allow popups for this site and try again.');
+      } else {
+        setAuthError(err.message || 'Google sign-in failed.');
+      }
+    }
   };
 
-  // Action: Map old Google Auth login trigger to Sandbox Bypass as well, fully avoiding the 403 error page anywhere in the app
+  // Called by buttons that need the user to be signed in (e.g. "Register
+  // Organ Pledge" on the landing page). If already signed in, just
+  // navigate. Otherwise, queue the destination and trigger sign-in.
+  const handleProtectedNavigation = (
+    destination: 'profile' | 'admin',
+    role: 'donor' | 'admin' = 'donor'
+  ) => {
+    if (session.email) {
+      setCurrentView(destination);
+      return;
+    }
+    setPostLoginView(destination);
+    void handlePortalGoogleLogin(role);
+  };
+
+  const handleBypassLogin = (role: 'donor' | 'admin' = 'donor') => {
+    void handlePortalGoogleLogin(role);
+  };
+
   const handleMockLogin = () => {
-    handleBypassLogin('donor');
+    void handlePortalGoogleLogin('donor');
   };
 
   // Action: Logout
@@ -255,14 +301,18 @@ export default function App() {
     try {
       localStorage.removeItem('sahaara_sandbox_bypass');
       localStorage.removeItem('sahaara_sandbox_bypass_role');
+      localStorage.removeItem('sahaara_google_user');
       await signOut(auth);
+      await fetch('http://localhost:4000/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      });
       setSession({
         email: null,
         name: null,
         avatarUrl: null
       });
       setUserRole('donor');
-      // Reset view to landing on logout
       setCurrentView('landing');
     } catch (err) {
       console.error("Error signing out:", err);
@@ -285,16 +335,7 @@ export default function App() {
   // Action: Adding new campaign directly into Firestore
   const handleAddCampaign = async (newCamp: Omit<Campaign, 'id' | 'amountRaised' | 'donorCount' | 'creatorEmail' | 'createdAt'>) => {
     const newId = `camp_${Date.now()}`;
-    
-    // Geocoding dictionary matching the exact user requirements
-    const HOSPITAL_LOCATIONS: Record<string, { lat: number; lng: number }> = {
-      "Manipal Hospital, HAL Road": { lat: 12.9592, lng: 77.6444 },
-      "Apollo Hospitals, Jayanagar": { lat: 12.9250, lng: 77.5938 },
-      "Fortis Hospital, Bannerghatta": { lat: 12.8943, lng: 77.5980 },
-      "Aster CMI, Hebbal": { lat: 13.0416, lng: 77.5942 }
-    };
-
-    const coords = HOSPITAL_LOCATIONS[newCamp.hospitalName] || { lat: 12.9592, lng: 77.6444 };
+    const coords = getHospitalCoords(newCamp.hospitalName);
 
     const formatted: Campaign = {
       ...newCamp,
@@ -335,6 +376,10 @@ export default function App() {
   const handleSavePledge = (updatedPledge: OrganPledge) => {
     setPledge(updatedPledge);
   };
+
+  const isAuthenticated = Boolean(session.email || localStorage.getItem('sahaara_sandbox_bypass') === 'true');
+  const isProtectedView = currentView === 'admin' || currentView === 'profile';
+  const effectiveView = isProtectedView && !isAuthenticated ? 'landing' : currentView;
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col font-sans">
@@ -442,21 +487,22 @@ export default function App() {
       <main className="flex-1">
         <AnimatePresence mode="wait">
           <motion.div
-            key={currentView}
+            key={effectiveView}
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -15 }}
             transition={{ duration: 0.25, ease: 'easeInOut' }}
           >
-            {currentView === 'landing' && (
-              <LandingPage 
-                session={session} 
-                setView={setCurrentView} 
+            {effectiveView === 'landing' && (
+              <LandingPage
+                session={session}
+                setView={setCurrentView}
+                onNavigateProtected={handleProtectedNavigation}
                 onBypassLogin={handleBypassLogin}
               />
             )}
 
-            {currentView === 'dashboard' && (
+            {effectiveView === 'dashboard' && (
               <DashboardFeed 
                 campaigns={visibleCampaigns} 
                 session={session} 
@@ -465,6 +511,10 @@ export default function App() {
                 onAddCampaign={handleAddCampaign} 
                 onMockLogin={handleMockLogin} 
                 onDonateStart={(campaign) => {
+                  if (!session.email) {
+                    handleMockLogin();
+                    return;
+                  }
                   setSelectedCampaign(campaign);
                   setCurrentView('checkout');
                 }}
@@ -472,9 +522,11 @@ export default function App() {
               />
             )}
 
-            {currentView === 'checkout' && selectedCampaign && (
+            {effectiveView === 'checkout' && selectedCampaign && (
               <PaymentCheckout 
                 campaign={selectedCampaign}
+                isAuthenticated={Boolean(session.email)}
+                onRequireLogin={handleMockLogin}
                 onDonate={handleDonate}
                 onCancel={() => {
                   setSelectedCampaign(null);
@@ -483,20 +535,16 @@ export default function App() {
               />
             )}
 
-            {currentView === 'profile' && (
-              <OrganPledgePage 
-                session={session} 
+            {effectiveView === 'profile' && (
+              <OrganPledgePage
+                session={session}
                 pledge={pledge}
                 onSavePledge={handleSavePledge}
                 onMockLogin={handleMockLogin}
               />
             )}
 
-            {currentView === 'registry' && (
-              <OrganRegistry sessionEmail={session.email} />
-            )}
-
-            {currentView === 'admin' && (
+            {effectiveView === 'admin' && (
               <AdminPortal
                 onAddCampaign={handleAddCampaign}
                 setView={setCurrentView}
