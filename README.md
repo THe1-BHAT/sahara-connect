@@ -15,8 +15,7 @@ A college MVP web app that pairs two ideas on a single platform:
 - **Animations** — Motion (Framer Motion 12)
 - **Maps** — Leaflet + react-leaflet, OpenStreetMap tiles
 - **Auth + DB** — Firebase Auth v12 (Google sign-in), Firestore (campaigns, user pledges, real-time `onSnapshot` sync)
-- **Backend** — Small Node/Express service on port 4000 (health + cookie-clear on logout only)
-- **Hosting** — Firebase Hosting (`sahaara-connect-bcc64` project) with GitHub Actions auto-deploy on push to `main`
+- **Hosting** — Vercel (static frontend, auto-deploy on push to `main`)
 
 ---
 
@@ -48,13 +47,12 @@ src/
     AdminPortal.tsx             Launch-campaign form
     OrganPledgePage.tsx         Pledge form + live donor card preview
     PaymentCheckout.tsx         Mock Razorpay (UPI / card / netbanking)
+    DonorWall.tsx               Public donor acknowledgement feed
     GoogleLoginButton.tsx       Firebase popup sign-in
     icons/GoogleIcon.tsx
-server/
-  index.js                      Express: /api/health + /api/auth/logout
-  auth.js                       JWT sign / verify (requires JWT_SECRET)
 public/
   images/                       Two SVG illustrations
+  favicon.svg                   Brand favicon
 ```
 
 ---
@@ -88,19 +86,27 @@ VITE_FIREBASE_MESSAGING_SENDER_ID=...
 VITE_FIREBASE_APP_ID=...
 ```
 
-Also set a `JWT_SECRET` for the auth server (any random string).
-
 ### 3. Run the frontend
 ```bash
 npm run dev
 ```
 Open http://localhost:3000/
 
-### 4. (Optional) Run the auth server
-```bash
-node server/index.js
-```
-Only needed if you want the cookie-clear round-trip on logout. The frontend will continue to work without it (logout falls back to client-side `signOut`).
+The Express `server/` directory is kept for historical reference only — it is **not** required for the deployed app, since all auth and persistence flow through Firebase from the client.
+
+---
+
+## Deploying to Vercel
+
+1. Push the repo to GitHub.
+2. Go to [vercel.com/new](https://vercel.com/new) and import the repo.
+3. Vercel auto-detects Vite — the build command is `npm run build`, the output directory is `dist`. No configuration needed.
+4. Under **Settings → Environment Variables**, add the six `VITE_FIREBASE_*` values from your `.env` for each environment (Production, Preview, Development).
+5. In the Firebase Console → **Authentication → Settings → Authorized domains**, add:
+   - `localhost`
+   - your production domain (e.g. `sahara-connect.vercel.app`)
+   - any custom domain you map on Vercel
+6. Push to `main` (or open a PR) to trigger a deploy.
 
 ---
 

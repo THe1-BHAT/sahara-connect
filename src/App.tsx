@@ -11,17 +11,24 @@ import { getHospitalCoords } from './hospitals';
 import { motion, AnimatePresence } from 'motion/react';
 import { auth, googleProvider, db, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from './firebase';
 import { onAuthStateChanged } from 'firebase/auth';
-import { 
-  collection, 
-  doc, 
-  getDoc, 
-  setDoc, 
-  updateDoc, 
-  increment, 
+import {
+  collection,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  increment,
   onSnapshot,
   deleteDoc
 } from 'firebase/firestore';
 import { AlertTriangle, X, ExternalLink, ShieldAlert } from 'lucide-react';
+
+// Firebase identifiers surfaced in the auth-domain-unauthorized banner.
+// Pulled from Vite env (VITE_FIREBASE_AUTH_DOMAIN / VITE_FIREBASE_PROJECT_ID)
+// so the user can whitelist the right project on whatever environment they
+// are running (localhost, Vercel preview, production).
+const firebaseAuthDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? 'your-project.firebaseapp.com';
+const firebaseProjectId = import.meta.env.VITE_FIREBASE_PROJECT_ID ?? 'your-project-id';
 
 const mergeCampaigns = (dbCampaigns: Campaign[]) => {
   const merged = new Map<string, Campaign>();
@@ -298,24 +305,23 @@ export default function App() {
 
   // Action: Logout
   const handleLogout = async () => {
+    // Clear local session mirrors first so the UI flips to signed-out
+    // state immediately, even if the Firebase call below hangs.
+    localStorage.removeItem('sahaara_sandbox_bypass');
+    localStorage.removeItem('sahaara_sandbox_bypass_role');
+    localStorage.removeItem('sahaara_google_user');
+    setSession({
+      email: null,
+      name: null,
+      avatarUrl: null
+    });
+    setUserRole('donor');
+    setCurrentView('landing');
+
     try {
-      localStorage.removeItem('sahaara_sandbox_bypass');
-      localStorage.removeItem('sahaara_sandbox_bypass_role');
-      localStorage.removeItem('sahaara_google_user');
       await signOut(auth);
-      await fetch('http://localhost:4000/api/auth/logout', {
-        method: 'POST',
-        credentials: 'include',
-      });
-      setSession({
-        email: null,
-        name: null,
-        avatarUrl: null
-      });
-      setUserRole('donor');
-      setCurrentView('landing');
     } catch (err) {
-      console.error("Error signing out:", err);
+      console.error("Error signing out of Firebase:", err);
     }
   };
 
@@ -426,19 +432,16 @@ export default function App() {
                         {window.location.hostname}
                       </span>
                       <span className="inline-flex items-center px-2 py-1 rounded bg-amber-150 border border-amber-300 font-mono text-xs text-amber-950 select-all cursor-pointer" title="Click to copy">
-                        ais-pre-ehp2iehydxj6cno7jtcsbz-1059504634769.asia-southeast1.run.app
-                      </span>
-                      <span className="inline-flex items-center px-2 py-1 rounded bg-amber-150 border border-amber-300 font-mono text-xs text-amber-950 select-all cursor-pointer" title="Click to copy">
-                        sahaara-connect.web.app
+                        {firebaseAuthDomain}
                       </span>
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-3 self-center shrink-0">
-                  <a 
-                    href="https://console.firebase.google.com/project/sahaara-connect/authentication/settings" 
-                    target="_blank" 
-                    rel="noreferrer" 
+                  <a
+                    href={`https://console.firebase.google.com/project/${firebaseProjectId}/authentication/settings`}
+                    target="_blank"
+                    rel="noreferrer"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-md text-xs font-semibold shadow-sm transition"
                   >
                     Configure Auth
